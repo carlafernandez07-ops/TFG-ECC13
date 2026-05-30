@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TFG Grafics</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --text: #202124;
+      --muted: #5f6368;
+      --line: #dadce0;
+      --accent: #0b57d0;
+      --bg: #f8fafc;
+      --panel: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.55;
+    }
+
+    main {
+      width: min(1040px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0;
+    }
+
+    header {
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(2rem, 5vw, 4rem);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 0;
+      max-width: 720px;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    a.button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 16px;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      color: #ffffff;
+      background: var(--accent);
+      text-decoration: none;
+      font-weight: 700;
+    }
+
+    a.button.secondary {
+      color: var(--accent);
+      background: transparent;
+    }
+
+    section {
+      padding: 32px 0 0;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.25rem;
+      letter-spacing: 0;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    figure {
+      margin: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      overflow: hidden;
+    }
+
+    figure img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: contain;
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+    }
+
+    figcaption {
+      min-height: 52px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TFG Grafics</h1>
+      <p>Documento de graficos del Trabajo de Final de Grado, junto con las figuras exportadas utilizadas en el analisis.</p>
+      <div class="actions">
+        <a class="button" href="TFG-GRAFICS.pdf">Abrir PDF</a>
+        <a class="button secondary" href="TFG%20GRAFICS.Rmd">Ver codigo R Markdown</a>
+      </div>
+    </header>
+
+    <section aria-labelledby="graficos">
+      <h2 id="graficos">Figuras</h2>
+      <div class="grid">
+        <figure>
+          <img src="grafics_tfg/01_04_meta_ingressos_proxy_arpp.png" alt="Meta ingresos proxy ARPP">
+          <figcaption>Meta ingresos proxy ARPP</figcaption>
+        </figure>
+        <figure>
+          <img src="grafics_tfg/02_meta_dap.png" alt="Meta DAP">
+          <figcaption>Meta DAP</figcaption>
+        </figure>
+        <figure>
+          <img src="grafics_tfg/03_meta_proxy_global.png" alt="Meta proxy global">
+          <figcaption>Meta proxy global</figcaption>
+        </figure>
+        <figure>
+          <img src="grafics_tfg/16_meta_vs_alphabet_ingressos_publicitaris.png" alt="Meta vs Alphabet ingresos publicitarios">
+          <figcaption>Meta vs Alphabet ingresos publicitarios</figcaption>
+        </figure>
+        <figure>
+          <img src="grafics_tfg/17_index_meta_alphabet.png" alt="Indice Meta Alphabet">
+          <figcaption>Indice Meta Alphabet</figcaption>
+        </figure>
+        <figure>
+          <img src="grafics_tfg/22_simulacio_reduccio_preu_anuncis.png" alt="Simulacion reduccion precio anuncios">
+          <figcaption>Simulacion reduccion precio anuncios</figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

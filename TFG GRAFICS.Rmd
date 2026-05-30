@@ -1,0 +1,1060 @@
+---
+title: "tfg"
+author: "carla fernandez"
+date: "2026-05-14"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message= FALSE, warning=FALSE)
+```
+
+```{r}
+# ----------------------------------------------------
+# 1. NETEJAR ENTORN
+# ----------------------------------------------------
+
+rm(list = ls())
+
+library(tidyverse)
+library(janitor)
+library(scales)
+
+
+# ----------------------------------------------------
+# 2. FUNCIONS
+# ----------------------------------------------------
+
+num_coma <- function(x) {
+  x <- as.character(x)
+  x <- str_replace_all(x, ",", ".")
+  x <- str_replace_all(x, "N/D", NA_character_)
+  x <- str_trim(x)
+  as.numeric(x)
+}
+
+percent_num <- function(x) {
+  x <- as.character(x)
+  x <- str_replace_all(x, "%", "")
+  x <- str_replace_all(x, "N/D", NA_character_)
+  x <- str_replace_all(x, ",", ".")
+  x <- str_trim(x)
+  as.numeric(x)
+}
+
+quarter_to_date <- function(q) {
+  any <- str_sub(q, 1, 4)
+  trimestre <- str_sub(q, 6, 6)
+  
+  mes <- case_when(
+    trimestre == "1" ~ "01",
+    trimestre == "2" ~ "04",
+    trimestre == "3" ~ "07",
+    trimestre == "4" ~ "10"
+  )
+  
+  as.Date(paste0(any, "-", mes, "-01"))
+}
+
+
+# ----------------------------------------------------
+# 3. IMPORTAR COM A TEXT
+# ----------------------------------------------------
+# Això és importantíssim: llegim tot com a text perquè R no destrossi els decimals.
+
+meta_global <- read_csv(
+"C:/Users/ferna/Downloads/TFG_dades_Meta_Alphabet - meta global.csv",
+  col_types = cols(.default = col_character())
+) %>%
+  clean_names()
+
+meta_regional <- read_csv("C:/Users/ferna/Downloads/TFG_dades_Meta_Alphabet - meta regional.csv",
+  col_types = cols(.default = col_character())
+) %>%
+  clean_names()
+
+alphabet <- read_csv("C:/Users/ferna/Downloads/TFG_dades_Meta_Alphabet - alphabet.csv",
+  col_types = cols(.default = col_character())
+) %>%
+  clean_names()
+
+
+# ----------------------------------------------------
+# 4. RENOMBRAR COLUMNES
+# ----------------------------------------------------
+
+meta_global <- meta_global %>%
+  rename(
+    foa_revenue = any_of("fo_a_revenue")
+  )
+
+alphabet <- alphabet %>%
+  rename(
+    youtube_ads = any_of("you_tube_ads")
+  )
+
+if ("quarter_region" %in% names(meta_regional)) {
+  meta_regional <- meta_regional %>%
+    rename(quarter = quarter_region)
+}
+
+
+# ----------------------------------------------------
+# 5. NETEJA META GLOBAL
+# ----------------------------------------------------
+
+meta_global <- meta_global %>%
+  mutate(
+    data_trimestre = quarter_to_date(quarter),
+    
+    advertising_revenue = num_coma(advertising_revenue),
+    foa_revenue = num_coma(foa_revenue),
+    total_revenue = num_coma(total_revenue),
+    
+    dap = num_coma(dap),
+    arpp = num_coma(arpp),
+    proxy = num_coma(proxy),
+    
+    ad_impressions_growth = percent_num(ad_impressions_growth),
+    average_price_per_ad_growth = percent_num(average_price_per_ad_growth),
+    
+    proxy_calculada = advertising_revenue / (dap * 1000)
+  ) %>%
+  arrange(data_trimestre)
+
+
+# ----------------------------------------------------
+# 6. NETEJA META REGIONAL
+# ----------------------------------------------------
+
+meta_regional <- meta_regional %>%
+  mutate(
+    data_trimestre = quarter_to_date(quarter),
+    
+    region = factor(
+      region,
+      levels = c(
+        "United States & Canada",
+        "Europe",
+        "Asia-Pacific",
+        "Rest of World"
+      )
+    ),
+    
+    revenue_by_user_geography = num_coma(revenue_by_user_geography),
+    ad_impressions_growth_region = percent_num(ad_impressions_growth_region),
+    average_price_per_ad_growth_region = percent_num(average_price_per_ad_growth_region)
+  ) %>%
+  arrange(data_trimestre, region)
+
+
+# ----------------------------------------------------
+# 7. NETEJA ALPHABET
+# ----------------------------------------------------
+
+alphabet <- alphabet %>%
+  mutate(
+    data_trimestre = quarter_to_date(quarter),
+    
+    google_advertising_total = num_coma(google_advertising_total),
+    google_search_other = num_coma(google_search_other),
+    youtube_ads = num_coma(youtube_ads),
+    google_network = num_coma(google_network),
+    
+    paid_clicks_growth = percent_num(paid_clicks_growth),
+    cpc_growth = percent_num(cpc_growth),
+    impressions_growth = percent_num(impressions_growth),
+    cpi_growth = percent_num(cpi_growth)
+  ) %>%
+  arrange(data_trimestre)
+
+
+# ----------------------------------------------------
+# 8. COMPROVACIÓ IMPORTANT
+# ----------------------------------------------------
+
+summary(meta_global$dap)
+summary(meta_global$arpp)
+summary(meta_global$proxy_calculada)
+
+View(meta_global)
+```
+
+# Gràfics de Meta global
+
+```{r}
+library(lubridate)
+
+quarter_labels <- function(x) {
+  paste0(year(x), "Q", quarter(x))
+}
+
+# tema bonic per a tots els grafics 
+tema_tfg <- theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(size = 11, color = "gray35"),
+    axis.title = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold")
+  )
+
+dir.create("grafics_tfg", showWarnings = FALSE)
+```
+
+Gràfic 1 — Ingressos publicitaris de Meta
+
+```{r}
+g1_meta_revenue <- ggplot(meta_global, aes(x = data_trimestre, y = advertising_revenue)) +
+  geom_line(linewidth = 1.2, color = "#1F77B4") +
+  geom_point(size = 2.4, color = "#1F77B4") +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Evolució dels ingressos publicitaris de Meta",
+    subtitle = "Ingressos publicitaris trimestrals, 2020Q1-2026Q1",
+    x = "Trimestre",
+    y = "Milions de dòlars"
+  ) +
+  tema_tfg
+```
+
+
+Gràfic 2 — DAP de Meta
+```{r}
+g2_meta_dap <- ggplot(meta_global, aes(x = data_trimestre, y = dap)) +
+  geom_line(linewidth = 1.2, color = "#2CA02C") +
+  geom_point(size = 2.4, color = "#2CA02C") +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = number_format(accuracy = 0.01)) +
+  labs(
+    title = "Evolució dels Daily Active People de Meta",
+    subtitle = "Base global d'usuaris actius diaris de la Family of Apps",
+    x = "Trimestre",
+    y = "DAP, en bilions d'usuaris"
+  ) +
+  tema_tfg
+
+g2_meta_dap
+
+ggsave("grafics_tfg/02_meta_dap.png", g2_meta_dap, width = 10, height = 6)
+```
+Gràfic 3 — Proxy global de Meta
+```{r}
+g3_meta_proxy <- ggplot(meta_global, aes(x = data_trimestre, y = proxy_calculada)) +
+  geom_line(linewidth = 1.2, color = "#D62728") +
+  geom_point(size = 2.4, color = "#D62728") +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = dollar_format(prefix = "$", accuracy = 0.1)) +
+  labs(
+    title = "Evolució de la proxy global de Meta",
+    subtitle = "Advertising Revenue / DAP",
+    x = "Trimestre",
+    y = "Dòlars per usuari i trimestre"
+  ) +
+  tema_tfg
+
+g3_meta_proxy
+
+ggsave("grafics_tfg/03_meta_proxy_global.png", g3_meta_proxy, width = 10, height = 6)
+```
+
+Gràfic 4 — Proxy pròpia vs ARPP oficial
+```{r}
+meta_proxy_arpp <- meta_global %>%
+  select(data_trimestre, proxy_calculada, arpp) %>%
+  pivot_longer(
+    cols = c(proxy_calculada, arpp),
+    names_to = "variable",
+    values_to = "valor"
+  ) %>%
+  mutate(
+    variable = recode(
+      variable,
+      proxy_calculada = "Proxy pròpia",
+      arpp = "ARPP oficial"
+    )
+  )
+
+g4_proxy_arpp <- ggplot(meta_proxy_arpp, aes(x = data_trimestre, y = valor, color = variable)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.4) +
+  scale_color_manual(values = c("Proxy pròpia" = "#D62728", "ARPP oficial" = "#1F77B4")) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = dollar_format(prefix = "$", accuracy = 0.1)) +
+  labs(
+    title = "Comparació entre la proxy pròpia i l'ARPP oficial",
+    subtitle = "Validació de la proxy Advertising Revenue / DAP",
+    x = "Trimestre",
+    y = "Dòlars per usuari i trimestre",
+    color = "Variable"
+  ) +
+  tema_tfg
+
+meta_fig1_4 <- bind_rows(
+  meta_global %>%
+    transmute(
+      data_trimestre,
+      panell = "Ingressos publicitaris",
+      variable = "Ingressos publicitaris",
+      valor = advertising_revenue
+    ),
+  meta_proxy_arpp %>%
+    transmute(
+      data_trimestre,
+      panell = "Proxy i ARPP",
+      variable = if_else(str_detect(variable, "ARPP"), "ARPP oficial", "Proxy propia"),
+      valor
+    )
+) %>%
+  mutate(
+    panell = factor(panell, levels = c("Ingressos publicitaris", "Proxy i ARPP"))
+  )
+
+g1_4_meta_comparacio <- ggplot(meta_fig1_4, aes(x = data_trimestre, y = valor, color = variable)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2) +
+  facet_wrap(~ panell, scales = "free_y", nrow = 1) +
+  scale_color_manual(values = c(
+    "Ingressos publicitaris" = "#1F77B4",
+    "Proxy propia" = "#D62728",
+    "ARPP oficial" = "#2CA02C"
+  )) +
+  scale_x_date(date_breaks = "1 year", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Ingressos publicitaris i proxy d'ingressos de Meta",
+    subtitle = "Comparació en dos panells: volum total d'ingressos i dólars per usuari",
+    x = "Trimestre",
+    y = "Milions de dólars/dólars usuari i trimestre",
+    color = "Variable"
+  ) +
+  tema_tfg +
+  theme(
+    strip.text = element_text(face = "bold", size = 12),
+    panel.spacing.x = grid::unit(1.2, "lines")
+  )
+
+g1_4_meta_comparacio
+
+ggsave("grafics_tfg/01_04_meta_ingressos_proxy_arpp.png", g1_4_meta_comparacio, width = 12, height = 5.8)
+```
+
+Gràfic 5 — Impressions vs preu mitjà per anunci
+```{r}
+meta_growth <- meta_global %>%
+  select(data_trimestre, ad_impressions_growth, average_price_per_ad_growth) %>%
+  pivot_longer(
+    cols = c(ad_impressions_growth, average_price_per_ad_growth),
+    names_to = "variable",
+    values_to = "valor"
+  ) %>%
+  mutate(
+    variable = recode(
+      variable,
+      ad_impressions_growth = "Impressions publicitàries",
+      average_price_per_ad_growth = "Preu mitjà per anunci"
+    )
+  )
+
+g5_meta_growth <- ggplot(meta_growth, aes(x = data_trimestre, y = valor, color = variable)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.4) +
+  scale_color_manual(values = c("Impressions publicitàries" = "#9467BD", "Preu mitjà per anunci" = "#FF7F0E")) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(scale = 1)) +
+  labs(
+    title = "Creix. de les impressions i preu mitjà per anunci",
+    subtitle = "Variació interanual trimestral",
+    x = "Trimestre",
+    y = "Creixement interanual",
+    color = "Variable"
+  ) +
+  tema_tfg
+
+g5_meta_growth
+
+ggsave("grafics_tfg/05_meta_impressions_preu.png", g5_meta_growth, width = 10, height = 6)
+```
+
+# Gràfics de Meta regional
+
+Gràfic 6 — Ingressos per regió
+```{r}
+g6_meta_regional_revenue <- ggplot(meta_regional, aes(x = data_trimestre, y = revenue_by_user_geography, color = region)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2) +
+  scale_color_viridis_d(option = "D", end = 0.85) +
+  scale_x_date(date_breaks = "1 year", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Ingressos de Meta per geografia de l'usuari",
+    subtitle = "Comparació regional dels ingressos atribuïts a la ubicació dels usuaris",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    color = "Regió"
+  ) +
+  tema_tfg
+
+g6_meta_regional_revenue
+
+ggsave("grafics_tfg/06_meta_ingressos_regionals.png", g6_meta_regional_revenue, width = 10, height = 6)
+```
+Gràfic 7 — Pes percentual dels ingressos per regió
+```{r}
+meta_regional_share <- meta_regional %>%
+  group_by(data_trimestre) %>%
+  mutate(
+    share_region = revenue_by_user_geography / sum(revenue_by_user_geography, na.rm = TRUE)
+  ) %>%
+  ungroup()
+
+g7_meta_regional_share_lines <- ggplot(meta_regional_share, aes(x = data_trimestre, y = share_region, color = region)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2) +
+  scale_color_viridis_d(option = "D", end = 0.85) +
+  scale_x_date(date_breaks = "1 year", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(accuracy = 1)) +
+  labs(
+    title = "Composició regional dels ingressos de Meta",
+    subtitle = "Pes de cada regió sobre els ingressos per geografia",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    fill = "Regió"
+  ) +
+  tema_tfg +
+  labs(
+    title = "Pes percentual dels ingressos de Meta per regio",
+    subtitle = "Percentatge dels ingressos per geografia atribuit a cada regio",
+    y = "Percentatge del total",
+    color = "Regio"
+  )
+
+g7_meta_regional_share_lines
+
+ggsave("grafics_tfg/07_meta_pes_regional_linies.png", g7_meta_regional_share_lines, width = 10, height = 6)
+```
+
+Gràfic 8 — Pes percentual de cada regió
+```{r}
+g8_meta_regional_share <- ggplot(meta_regional_share, aes(x = data_trimestre, y = share_region, fill = region)) +
+  geom_col(position = "fill") +
+  scale_fill_viridis_d(option = "D", end = 0.85) +
+  scale_x_date(date_breaks = "1 year", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(accuracy = 1)) +
+  labs(
+    title = "Pes relatiu de cada regió en els ingressos de Meta",
+    subtitle = "Distribució percentual dels ingressos per geografia",
+    x = "Trimestre",
+    y = "Percentatge del total",
+    fill = "Regió"
+  ) +
+  tema_tfg
+
+g8_meta_regional_share
+
+ggsave("grafics_tfg/08_meta_pes_regional.png", g8_meta_regional_share, width = 10, height = 6)
+```
+
+Gràfic 9 — Impressions regionals des de 2024
+```{r}
+meta_regional_2024 <- meta_regional %>%
+  filter(!is.na(ad_impressions_growth_region))
+
+g9_meta_impressions_region <- ggplot(meta_regional_2024, aes(x = data_trimestre, y = ad_impressions_growth_region, color = region)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.3) +
+  scale_color_viridis_d(option = "D", end = 0.85) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(scale = 1)) +
+  labs(
+    title = "Creix. de les impressions publi. de Meta per regió",
+    subtitle = "Variació interanual disponible des de 2024",
+    x = "Trimestre",
+    y = "Creixement interanual",
+    color = "Regió"
+  ) +
+  tema_tfg
+
+g9_meta_impressions_region
+
+ggsave("grafics_tfg/09_meta_impressions_regionals.png", g9_meta_impressions_region, width = 10, height = 6)
+```
+
+Gràfic 10 — Preu mitjà per anunci per regió
+```{r}
+g10_meta_price_region <- ggplot(meta_regional_2024, aes(x = data_trimestre, y = average_price_per_ad_growth_region, color = region)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.3) +
+  scale_color_viridis_d(option = "D", end = 0.85) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(scale = 1)) +
+  labs(
+    title = "Creix. del preu m. per anunci de Meta per regió",
+    subtitle = "Variació interanual disponible des de 2024",
+    x = "Trimestre",
+    y = "Creixement interanual",
+    color = "Regió"
+  ) +
+  tema_tfg
+
+g10_meta_price_region
+
+ggsave("grafics_tfg/10_meta_preu_regionals.png", g10_meta_price_region, width = 10, height = 6)
+```
+# GRÀFICS ALPHABET
+
+Gràfic 11 — Google Advertising Total
+```{r}
+g11_alphabet_total <- ggplot(alphabet, aes(x = data_trimestre, y = google_advertising_total)) +
+  geom_line(linewidth = 1.2, color = "#1F77B4") +
+  geom_point(size = 2.4, color = "#1F77B4") +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Evolució dels ingressos publicitaris d'Alphabet",
+    subtitle = "Google Advertising Total, 2022Q1-2026Q1",
+    x = "Trimestre",
+    y = "Milions de dòlars"
+  ) +
+  tema_tfg
+
+g11_alphabet_total
+
+ggsave("grafics_tfg/11_alphabet_google_advertising_total.png", g11_alphabet_total, width = 10, height = 6)
+```
+
+Gràfic 12 — Composició dels ingressos publicitaris d’Alphabet
+```{r}
+alphabet_long <- alphabet %>%
+  select(data_trimestre, google_search_other, youtube_ads, google_network) %>%
+  pivot_longer(
+    cols = c(google_search_other, youtube_ads, google_network),
+    names_to = "categoria",
+    values_to = "ingressos"
+  ) %>%
+  mutate(
+    categoria = recode(
+      categoria,
+      google_search_other = "Google Search & other",
+      youtube_ads = "YouTube Ads",
+      google_network = "Google Network"
+    )
+  )
+
+g12_alphabet_lines <- ggplot(alphabet_long, aes(x = data_trimestre, y = ingressos, color = categoria)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2) +
+  scale_color_manual(values = c(
+    "Google Search & other" = "#1F77B4",
+    "YouTube Ads" = "#D62728",
+    "Google Network" = "#2CA02C"
+  )) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Composició dels ingressos publicitaris d'Alphabet",
+    subtitle = "Search, YouTube i Google Network",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    color = "Categoria"
+  ) +
+  tema_tfg
+
+g12_alphabet_lines
+
+ggsave("grafics_tfg/12_alphabet_composicio_publicitaria_linies.png", g12_alphabet_lines, width = 10, height = 6)
+```
+
+Gràfic 13 — Pes percentual de Search, YouTube i Network
+```{r}
+alphabet_share <- alphabet_long %>%
+  group_by(data_trimestre) %>%
+  mutate(
+    share = ingressos / sum(ingressos, na.rm = TRUE)
+  ) %>%
+  ungroup()
+
+g13_alphabet_share <- ggplot(alphabet_share, aes(x = data_trimestre, y = share, color = categoria)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2) +
+  scale_color_manual(values = c(
+    "Google Search & other" = "#1F77B4",
+    "YouTube Ads" = "#D62728",
+    "Google Network" = "#2CA02C"
+  )) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(accuracy = 1)) +
+  labs(
+    title = "Pes relatiu de cada font publicitària d'Alphabet",
+    subtitle = "Distribució percentual dels ingressos publicitaris",
+    x = "Trimestre",
+    y = "Percentatge del total",
+    color = "Categoria"
+  ) +
+  tema_tfg
+
+g13_alphabet_share
+
+ggsave("grafics_tfg/13_alphabet_pes_publicitari.png", g13_alphabet_share, width = 10, height = 6)
+
+```
+Gràfic 14 — Paid clicks i CPC
+```{r}
+alphabet_clicks <- alphabet %>%
+  select(data_trimestre, paid_clicks_growth, cpc_growth) %>%
+  pivot_longer(
+    cols = c(paid_clicks_growth, cpc_growth),
+    names_to = "variable",
+    values_to = "valor"
+  ) %>%
+  filter(!is.na(valor)) %>%
+  mutate(
+    variable = recode(
+      variable,
+      paid_clicks_growth = "Paid clicks",
+      cpc_growth = "CPC"
+    )
+  )
+
+g14_alphabet_clicks <- ggplot(alphabet_clicks, aes(x = data_trimestre, y = valor, color = variable)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.4) +
+  scale_color_manual(values = c("Paid clicks" = "#1F77B4", "CPC" = "#FF7F0E")) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(scale = 1)) +
+  labs(
+    title = "Creixement dels paid clicks i del CPC d'Alphabet",
+    subtitle = "Indicadors associats principalment a Google Search & other",
+    x = "Trimestre",
+    y = "Creixement interanual",
+    color = "Variable"
+  ) +
+  tema_tfg
+
+g14_alphabet_clicks
+
+ggsave("grafics_tfg/14_alphabet_paid_clicks_cpc.png", g14_alphabet_clicks, width = 10, height = 6)
+```
+Gràfic 15 — Impressions i CPI
+```{r}
+alphabet_impressions <- alphabet %>%
+  select(data_trimestre, impressions_growth, cpi_growth) %>%
+  pivot_longer(
+    cols = c(impressions_growth, cpi_growth),
+    names_to = "variable",
+    values_to = "valor"
+  ) %>%
+  filter(!is.na(valor)) %>%
+  mutate(
+    variable = recode(
+      variable,
+      impressions_growth = "Impressions",
+      cpi_growth = "CPI"
+    )
+  )
+
+g15_alphabet_impressions <- ggplot(alphabet_impressions, aes(x = data_trimestre, y = valor, color = variable)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.4) +
+  scale_color_manual(values = c("Impressions" = "#9467BD", "CPI" = "#2CA02C")) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = percent_format(scale = 1)) +
+  labs(
+    title = "Creixement de les impressions i del CPI d'Alphabet",
+    subtitle = "Indicadors associats a Google Network",
+    x = "Trimestre",
+    y = "Creixement interanual",
+    color = "Variable"
+  ) +
+  tema_tfg
+
+g15_alphabet_impressions
+
+ggsave("grafics_tfg/15_alphabet_impressions_cpi.png", g15_alphabet_impressions, width = 10, height = 6)
+```
+# COMPARACIÓ META I ALPHABET
+
+Gràfic comparatiu Meta vs Alphabet
+```{r}
+comparacio_ads <- bind_rows(
+  meta_global %>%
+    select(data_trimestre, advertising_revenue) %>%
+    mutate(empresa = "Meta") %>%
+    rename(ingressos_publicitaris = advertising_revenue),
+  
+  alphabet %>%
+    select(data_trimestre, google_advertising_total) %>%
+    mutate(empresa = "Alphabet") %>%
+    rename(ingressos_publicitaris = google_advertising_total)
+) %>%
+  filter(data_trimestre >= as.Date("2022-01-01"))
+
+g16_meta_vs_alphabet <- ggplot(comparacio_ads, aes(x = data_trimestre, y = ingressos_publicitaris, color = empresa)) +
+  geom_line(linewidth = 1.3) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = c("Meta" = "#1F77B4", "Alphabet" = "#D62728")) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Comp.ingressos publicitaris de Meta i Alphabet",
+    subtitle = "Ingressos trimestrals en milions de dòlars",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    color = "Empresa"
+  ) +
+  tema_tfg
+
+g16_meta_vs_alphabet
+
+ggsave("grafics_tfg/16_meta_vs_alphabet_ingressos_publicitaris.png", g16_meta_vs_alphabet, width = 10, height = 6)
+```
+
+Gràfic índex base 100
+```{r}
+comparacio_index <- comparacio_ads %>%
+  group_by(empresa) %>%
+  arrange(data_trimestre) %>%
+  mutate(
+    index_base_100 = ingressos_publicitaris / first(ingressos_publicitaris) * 100
+  ) %>%
+  ungroup()
+
+g17_index <- ggplot(comparacio_index, aes(x = data_trimestre, y = index_base_100, color = empresa)) +
+  geom_hline(yintercept = 100, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 1.3) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = c("Meta" = "#1F77B4", "Alphabet" = "#D62728")) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  labs(
+    title = "Evolució comparada dels ingressos publicitaris",
+    subtitle = "Índex base 100 a 2022Q1",
+    x = "Trimestre",
+    y = "Índex base 100",
+    color = "Empresa"
+  ) +
+  tema_tfg
+
+g17_index
+
+ggsave("grafics_tfg/17_index_meta_alphabet.png", g17_index, width = 10, height = 6)
+```
+
+# Escenari 1: si els usuaris cobressin per les seves dades
+Compensació del 5% de la proxy
+Compensació del 10% de la proxy
+Compensació del 20% de la proxy
+
+si Meta destinés una petita part dels ingressos publicitaris per usuari a compensar els usuaris...
+
+```{r}
+# ----------------------------------------------------
+# ESCENARI 1: COMPENSACIÓ ALS USUARIS
+# ----------------------------------------------------
+
+escenari_compensacio <- meta_global %>%
+  select(quarter, data_trimestre, dap, advertising_revenue, proxy_calculada) %>%
+  mutate(
+    usuaris_milions = dap * 1000,
+    
+    compensacio_5 = proxy_calculada * 0.05,
+    compensacio_10 = proxy_calculada * 0.10,
+    compensacio_20 = proxy_calculada * 0.20,
+    
+    cost_total_5 = compensacio_5 * usuaris_milions,
+    cost_total_10 = compensacio_10 * usuaris_milions,
+    cost_total_20 = compensacio_20 * usuaris_milions
+  )
+
+View(escenari_compensacio)
+```
+
+Gràfic de compensació per usuari
+```{r}
+escenari_compensacio_long <- escenari_compensacio %>%
+  select(data_trimestre, compensacio_5, compensacio_10, compensacio_20) %>%
+  pivot_longer(
+    cols = c(compensacio_5, compensacio_10, compensacio_20),
+    names_to = "escenari",
+    values_to = "compensacio"
+  ) %>%
+  mutate(
+    escenari = recode(
+      escenari,
+      compensacio_5 = "5% de la proxy",
+      compensacio_10 = "10% de la proxy",
+      compensacio_20 = "20% de la proxy"
+    )
+  )
+
+g_compensacio_usuari <- ggplot(escenari_compensacio_long,
+                               aes(x = data_trimestre, y = compensacio, color = escenari)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.3) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = dollar_format(prefix = "$", accuracy = 0.01)) +
+  labs(
+    title = "Simulació de compensació trimestral per usuari",
+    subtitle = "Escenaris del 5%, 10% i 20% de la proxy global de Meta",
+    x = "Trimestre",
+    y = "Dòlars per usuari i trimestre",
+    color = "Escenari"
+  ) +
+  tema_tfg
+
+g_compensacio_usuari
+
+ggsave("grafics_tfg/18_simulacio_compensacio_usuari.png",
+       g_compensacio_usuari, width = 10, height = 6)
+```
+Gràfic del cost total per a Meta
+```{r}
+escenari_cost_total_long <- escenari_compensacio %>%
+  select(data_trimestre, cost_total_5, cost_total_10, cost_total_20) %>%
+  pivot_longer(
+    cols = c(cost_total_5, cost_total_10, cost_total_20),
+    names_to = "escenari",
+    values_to = "cost_total"
+  ) %>%
+  mutate(
+    escenari = recode(
+      escenari,
+      cost_total_5 = "5% de la proxy",
+      cost_total_10 = "10% de la proxy",
+      cost_total_20 = "20% de la proxy"
+    )
+  )
+
+g_cost_total <- ggplot(escenari_cost_total_long,
+                       aes(x = data_trimestre, y = cost_total, color = escenari)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.3) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Cost total hipotètic d'una compensació als usuaris",
+    subtitle = "Cost trimestral estimat per Meta en milions de dòlars",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    color = "Escenari"
+  ) +
+  tema_tfg
+
+g_cost_total
+
+ggsave("grafics_tfg/19_simulacio_cost_total_compensacio.png",
+       g_cost_total, width = 10, height = 6)
+```
+
+# Escenari 2: reducció de la base d’usuaris
+
+Aquí fas veure què passaria si Meta perdés usuaris, mantenint constant la monetització per usuari.
+
+Escenaris:
+
+Reducció del 5% del DAP
+Reducció del 10% del DAP
+Reducció del 20% del DAP
+
+La fórmula seria:
+
+Ingressos simulats = DAP reduït × proxy
+
+Com que:
+
+Proxy = Advertising Revenue / DAP
+
+si baixa el DAP però la proxy queda igual, baixen els ingressos.
+```{r}
+# ----------------------------------------------------
+# ESCENARI 2: REDUCCIÓ DE LA BASE D'USUARIS
+# ----------------------------------------------------
+
+escenari_usuaris <- meta_global %>%
+  select(quarter, data_trimestre, dap, advertising_revenue, proxy_calculada) %>%
+  mutate(
+    usuaris_milions = dap * 1000,
+    
+    usuaris_menys_5 = usuaris_milions * 0.95,
+    usuaris_menys_10 = usuaris_milions * 0.90,
+    usuaris_menys_20 = usuaris_milions * 0.80,
+    
+    ingressos_menys_5 = usuaris_menys_5 * proxy_calculada,
+    ingressos_menys_10 = usuaris_menys_10 * proxy_calculada,
+    ingressos_menys_20 = usuaris_menys_20 * proxy_calculada,
+    
+    perdua_5 = advertising_revenue - ingressos_menys_5,
+    perdua_10 = advertising_revenue - ingressos_menys_10,
+    perdua_20 = advertising_revenue - ingressos_menys_20
+  )
+
+View(escenari_usuaris)
+```
+
+Gràfic ingressos observats vs ingressos simulats
+```{r}
+escenari_usuaris_long <- escenari_usuaris %>%
+  select(data_trimestre, advertising_revenue,
+         ingressos_menys_5, ingressos_menys_10, ingressos_menys_20) %>%
+  pivot_longer(
+    cols = c(advertising_revenue,
+             ingressos_menys_5, ingressos_menys_10, ingressos_menys_20),
+    names_to = "escenari",
+    values_to = "ingressos"
+  ) %>%
+  mutate(
+    escenari = recode(
+      escenari,
+      advertising_revenue = "Ingressos observats",
+      ingressos_menys_5 = "DAP -5%",
+      ingressos_menys_10 = "DAP -10%",
+      ingressos_menys_20 = "DAP -20%"
+    )
+  )
+
+g_reduccio_usuaris <- ggplot(escenari_usuaris_long,
+                             aes(x = data_trimestre, y = ingressos, color = escenari)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.2) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Impacte simulat d'una reducció delS usuaris de Meta",
+    subtitle = "Ingressos publicitaris simulats mantenint constant la proxy per usuari",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    color = "Escenari"
+  ) +
+  tema_tfg
+
+g_reduccio_usuaris
+
+ggsave("grafics_tfg/20_simulacio_reduccio_usuaris.png",
+       g_reduccio_usuaris, width = 10, height = 6)
+```
+
+Gràfic de pèrdua d’ingressos
+```{r}
+perdua_usuaris_long <- escenari_usuaris %>%
+  select(data_trimestre, perdua_5, perdua_10, perdua_20) %>%
+  pivot_longer(
+    cols = c(perdua_5, perdua_10, perdua_20),
+    names_to = "escenari",
+    values_to = "perdua"
+  ) %>%
+  mutate(
+    escenari = recode(
+      escenari,
+      perdua_5 = "DAP -5%",
+      perdua_10 = "DAP -10%",
+      perdua_20 = "DAP -20%"
+    )
+  )
+
+g_perdua_usuaris <- ggplot(perdua_usuaris_long,
+                           aes(x = data_trimestre, y = perdua, fill = escenari)) +
+  geom_col(position = "dodge") +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Pèrdua d'ingressos simulada, reducció del DAP",
+    subtitle = "Estimació trimestral en milions de dòlars",
+    x = "Trimestre",
+    y = "Pèrdua d'ingressos, en milions de dòlars",
+    fill = "Escenari"
+  ) +
+  tema_tfg
+
+g_perdua_usuaris
+
+ggsave("grafics_tfg/21_simulacio_perdua_usuaris.png",
+       g_perdua_usuaris, width = 10, height = 6)
+```
+# Escenari 3: què passaria si baixés el preu mitjà dels anuncis?
+
+
+La idea seria simular què passaria si Meta mantingués la mateixa base d’usuaris, però el mercat publicitari pagués menys pels anuncis.
+
+Per exemple:
+
+Preu dels anuncis -5%
+Preu dels anuncis -10%
+Preu dels anuncis -20%
+
+Concloure que els ingressos de Meta no depenen només dels usuaris, sinó també de la capacitat de vendre publicitat a bon preu.
+
+```{r}
+# ----------------------------------------------------
+# ESCENARI 3: REDUCCIÓ DEL PREU MITJÀ DELS ANUNCIS
+# ----------------------------------------------------
+
+escenari_preu_anuncis <- meta_global %>%
+  select(quarter, data_trimestre, advertising_revenue, proxy_calculada) %>%
+  mutate(
+    ingressos_preu_menys_5 = advertising_revenue * 0.95,
+    ingressos_preu_menys_10 = advertising_revenue * 0.90,
+    ingressos_preu_menys_20 = advertising_revenue * 0.80,
+    
+    perdua_preu_5 = advertising_revenue - ingressos_preu_menys_5,
+    perdua_preu_10 = advertising_revenue - ingressos_preu_menys_10,
+    perdua_preu_20 = advertising_revenue - ingressos_preu_menys_20
+  )
+
+View(escenari_preu_anuncis)
+```
+
+
+```{r}
+escenari_preu_long <- escenari_preu_anuncis %>%
+  select(data_trimestre, advertising_revenue,
+         ingressos_preu_menys_5,
+         ingressos_preu_menys_10,
+         ingressos_preu_menys_20) %>%
+  pivot_longer(
+    cols = c(advertising_revenue,
+             ingressos_preu_menys_5,
+             ingressos_preu_menys_10,
+             ingressos_preu_menys_20),
+    names_to = "escenari",
+    values_to = "ingressos"
+  ) %>%
+  mutate(
+    escenari = recode(
+      escenari,
+      advertising_revenue = "Ingressos observats",
+      ingressos_preu_menys_5 = "Preu anuncis -5%",
+      ingressos_preu_menys_10 = "Preu anuncis -10%",
+      ingressos_preu_menys_20 = "Preu anuncis -20%"
+    )
+  )
+
+g_preu_anuncis <- ggplot(escenari_preu_long,
+                         aes(x = data_trimestre, y = ingressos, color = escenari)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.2) +
+  scale_x_date(date_breaks = "6 months", labels = quarter_labels) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Impacte simulat d'una reduccio preu anuncis",
+    subtitle = "Ingressos publicitaris simulats amb caigudes del 5%, 10% i 20%",
+    x = "Trimestre",
+    y = "Milions de dòlars",
+    color = "Escenari"
+  ) +
+  tema_tfg
+
+g_preu_anuncis
+
+ggsave("grafics_tfg/22_simulacio_reduccio_preu_anuncis.png",
+       g_preu_anuncis, width = 10, height = 6)
+```
+
